@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AURA OS — Control de Cierre de Brechas</title>
+  <link rel="icon" href="https://i.imgur.com/5W27Nar.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg-base: #050a14;
+      --bg-card: rgba(10, 20, 40, 0.94);
+      --bg-field: rgba(5, 11, 24, 0.88);
+      --border-cyan: rgba(56, 189, 248, 0.28);
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --cyan: #38bdf8;
+      --blue: #2563eb;
+      --emerald: #10b981;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 18% 0%, rgba(56, 189, 248, 0.14) 0%, rgba(56, 189, 248, 0) 46%),
+        radial-gradient(circle at 86% 92%, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0) 50%),
+        radial-gradient(circle at 50% 0%, #0b172e 0%, #050a14 72%, #030710 100%);
+      background-attachment: fixed;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    #neuralBgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.75;
+    }
+
+    .portal-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 16px 48px 16px;
+    }
+
+    .aura-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: 20px;
+      padding: 24px 26px;
+      margin-bottom: 20px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .aura-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border-soft);
+      margin-bottom: 20px;
+    }
+
+    .brand-title { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; color: #ffffff; }
+    .brand-os { color: var(--cyan); }
+    .brand-sub { font-size: 0.85rem; color: var(--text-muted); margin: 3px 0 0 0; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 15px;
+      border-radius: 50px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .status-badge.done {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 820px) { .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .meta-grid { grid-template-columns: 1fr; } }
+
+    .meta-box {
+      background: var(--bg-field);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 12px 15px;
+      min-width: 0;
+    }
+    .meta-box.span-full { grid-column: 1 / -1; border-color: rgba(56, 189, 248, 0.25); }
+    .meta-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); margin-bottom: 4px; }
+    .meta-value { font-size: 0.94rem; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta-box.span-full .meta-value { white-space: normal; font-size: 1rem; }
+
+    .corp-id-card {
+      background: linear-gradient(180deg, rgba(8, 17, 34, 0.96) 0%, rgba(5, 11, 24, 0.98) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+    }
+    .corp-id-banner {
+      position: relative;
+      height: 112px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 54%, #0f172a 100%);
+      clip-path: polygon(0 0, 100% 0, 100% 76%, 0 96%);
+    }
+    .corp-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 13px;
+      border-radius: 50px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #f8fafc;
+      background: rgba(5, 10, 20, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .corp-identity-body {
+      position: relative;
+      margin-top: -54px;
+      padding: 0 22px 22px 22px;
+      text-align: center;
+    }
+    .corp-avatar-wrap {
+      position: relative;
+      width: 86px;
+      height: 86px;
+      margin: 0 auto 12px auto;
+    }
+    .corp-avatar-circle {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #0f294a 0%, #050d1d 100%);
+      border: 2.5px solid #38bdf8;
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #7dd3fc;
+      font-size: 2.4rem;
+    }
+    .corp-avatar-check {
+      position: absolute;
+      right: 0;
+      bottom: 2px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2.5px solid #050a14;
+      color: #ffffff;
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .corp-name {
+      font-size: 1.32rem;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+      margin: 0 0 4px 0;
+    }
+    .corp-role-ci {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-bottom: 4px;
+    }
+    .corp-email {
+      font-size: 0.82rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .corp-divider {
+      height: 1px;
+      background: rgba(148, 163, 184, 0.16);
+      margin: 16px 0;
+    }
+    .preloaded-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 50px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    .step-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .step-title { font-size: 1.15rem; font-weight: 800; margin: 0; color: #ffffff; display: flex; align-items: center; gap: 9px; }
+    .step-sub { font-size: 0.83rem; color: var(--text-muted); margin: 3px 0 0 0; }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 50px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+    .step-pill.locked { border-color: rgba(148, 163, 184, 0.3); color: #94a3b8; }
+    .step-pill.active { background: rgba(14, 165, 233, 0.16); border-color: rgba(56, 189, 248, 0.5); color: #38bdf8; }
+    .step-pill.done { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.5); color: #34d399; }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      margin-bottom: 16px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      border-radius: 99px;
+      transition: width 0.35s ease;
+    }
+    .progress-fill.done { background: linear-gradient(90deg, #059669, #10b981); }
+
+    .video-stage {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      min-height: 320px;
+      max-height: 540px;
+      background: #030710;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      position: relative;
+    }
+    .video-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+    @media (max-width: 576px) {
+      .aura-card { padding: 18px 15px; }
+      .video-stage { min-height: 205px; }
+      .corp-name { font-size: 1.1rem; }
+      .corp-id-banner { padding: 12px 12px; height: 100px; }
+      .corp-pill { font-size: 0.68rem; padding: 4px 10px; }
+    }
+
+    .copy-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 13px;
+      border-radius: 50px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .copy-chip:hover { background: rgba(14, 165, 233, 0.2); border-color: #38bdf8; color: #ffffff; }
+
+    .btn-aura {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 50px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #ffffff;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-aura:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(14, 165, 233, 0.48); color: #ffffff; }
+
+    .btn-emerald {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 28px;
+      border-radius: 50px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #ffffff;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-emerald:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(16, 185, 129, 0.48); color: #ffffff; }
+    .btn-emerald:disabled, .btn-aura:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .q-card {
+      background: rgba(5, 11, 24, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .q-title { font-size: 0.96rem; font-weight: 700; color: #f8fafc; margin-bottom: 10px; }
+    .q-opt {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .q-opt:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 165, 233, 0.1); }
+    .q-opt input { accent-color: #38bdf8; width: 17px; height: 17px; cursor: pointer; }
+
+    .form-control-aura {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 12px;
+      padding: 11px 14px;
+      color: #f8fafc;
+      font-size: 0.92rem;
+    }
+    .form-control-aura:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
+
+    .inline-notice {
+      display: none;
+      margin: 14px auto 0 auto;
+      max-width: 640px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    @keyframes pulsePlayBtn {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 28px rgba(56, 189, 248, 0.6); }
+      50% { transform: scale(1.06); box-shadow: 0 0 42px rgba(56, 189, 248, 0.85); }
+    }
+    .play-orb-btn {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      margin-bottom: 14px;
+      animation: pulsePlayBtn 2.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="neuralBgCanvas"></canvas>
+
+  <div class="portal-shell" id="vistaAsesor">
+    <div class="aura-card">
+      <div class="aura-header">
+        <div>
+          <h1 class="brand-title">AURA <span class="brand-os">OS</span> · Cierre de Brechas</h1>
+          <p class="brand-sub">Validación Obligatoria de Video, Encuesta y Desbloqueo de Monitoreo</p>
+        </div>
+        <div id="badgeEstadoCaso" class="status-badge">
+          <i class="bi bi-hourglass-split"></i> Cargando caso...
+        </div>
+      </div>
+
+      <div id="loaderCaso" class="text-center py-5">
+        <div class="spinner-border text-info mb-3" role="status" style="width: 2.6rem; height: 2.6rem;"></div>
+        <div class="fw-bold text-white">Cargando ficha de monitoreo...</div>
+        <div class="small text-secondary mt-1">Sincronizando caso asignado</div>
+      </div>
+
+      <div id="errorCaso" class="text-center py-5" style="display:none;">
+        <i class="bi bi-exclamation-triangle-fill text-danger" style="font-size: 2.8rem;"></i>
+        <h5 class="fw-bold text-white mt-3 mb-1">No se pudo cargar el monitoreo</h5>
+        <p id="txtErrorCaso" class="small text-secondary mb-3">Enlace de monitoreo incompleto. Abre el enlace enviado a tu correo.</p>
+        <button type="button" class="btn-aura" onclick="reintentarCargaCaso()"><i class="bi bi-arrow-clockwise"></i> Reintentar Carga</button>
+      </div>
+
+      <div id="contenidoCaso" style="display:none;">
+        <div class="corp-id-card">
+          <div class="corp-id-banner">
+            <span class="corp-pill"><i class="bi bi-person-vcard-fill text-info"></i> Ficha Corporativa · Solo Lectura</span>
+            <span class="corp-pill"><i class="bi bi-shield-fill-check text-info"></i> No Editable</span>
+          </div>
+
+          <div class="corp-identity-body">
+            <div class="corp-avatar-wrap">
+              <div class="corp-avatar-circle"><i class="bi bi-person-fill"></i></div>
+              <div class="corp-avatar-check"><i class="bi bi-check-lg"></i></div>
+            </div>
+
+            <h2 class="corp-name" id="cAsesor">-</h2>
+            <div class="corp-role-ci">Asesor Evaluado · C.I. <span class="text-white" id="cCedula">-</span></div>
+            <div class="corp-email" id="filaCorreoAsesor" style="display:none;">
+              <i class="bi bi-envelope-fill text-info me-1"></i><span id="cCorreoAsesor"></span>
+            </div>
+
+            <div class="corp-divider"></div>
+
+            <div class="meta-grid text-start">
+              <div class="meta-box">
+                <div class="meta-label">ID de Grabación</div>
+                <div class="meta-value text-info" id="cIdGrabacion">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Equipo / Aliado</div>
+                <div class="meta-value" id="cEquipo">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Jefatura / Segmento</div>
+                <div class="meta-value" id="cJefatura">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Campaña Principal</div>
+                <div class="meta-value" id="cCampana">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Site / Sede</div>
+                <div class="meta-value" id="cSite">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Grupo de Trabajo</div>
+                <div class="meta-value" id="cGrupo">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Supervisor Asignado</div>
+                <div class="meta-value" id="cSupervisor">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Fecha de Evaluación</div>
+                <div class="meta-value" id="cFechaEnvio">-</div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-label">Estado de Trazabilidad</div>
+                <div class="meta-value text-info" id="cEstadoTexto">Pendiente de Cierre</div>
+              </div>
+              <div class="meta-box span-full">
+                <div class="meta-label">Escenario de Refuerzo Asignado</div>
+                <div class="meta-value" id="cEscenario">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PASO 1: VISUALIZAR VIDEO COMPLETO -->
+    <div id="cardPaso1Video" class="aura-card" style="display:none;">
+      <div class="step-header">
+        <div>
+          <h2 class="step-title"><i class="bi bi-play-circle-fill text-info"></i> Paso 1: Visualizar Video Completo</h2>
+          <p class="step-sub">No es posible adelantar el video; al llegar al 100% se desbloqueará la encuesta.</p>
+        </div>
+        <span id="pillPaso1" class="step-pill active">Progreso: 0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="barraProgresoVideo" class="progress-fill"></div>
+      </div>
+      <div id="contenedorReproductor"></div>
+    </div>
+
+    <!-- PASO 2: ENCUESTA DE CIERRE DE BRECHA -->
+    <div id="cardPaso2Form" class="aura-card" style="display:none;">
+      <div class="step-header">
+        <div>
+          <h2 class="step-title"><i class="bi bi-ui-checks-grid text-info"></i> Paso 2: Encuesta de Cierre de Brecha</h2>
+          <p class="step-sub" id="subtituloPaso2">Se habilitará automáticamente al completar el 100% del video.</p>
+        </div>
+        <span id="pillPaso2" class="step-pill locked"><i class="bi bi-lock-fill"></i> Bloqueado</span>
+      </div>
+
+      <div id="bloqueFormBloqueado" class="text-center py-4 rounded-4" style="background: rgba(5, 11, 24, 0.7); border: 1px dashed rgba(148, 163, 184, 0.25);">
+        <i class="bi bi-shield-lock text-secondary" style="font-size: 2.2rem;"></i>
+        <div class="fw-bold text-white-50 mt-2">Visualiza primero el 100% del video del Paso 1</div>
+        <div class="small text-secondary">Al finalizar el video se desplegarán las preguntas obligatorias aquí mismo.</div>
+      </div>
+
+      <div id="bloqueFormActivo" style="display:none;">
+        <div id="contenedorEncuestaNativa"></div>
+        <div id="avisoEncuestaUI" class="inline-notice"></div>
+        <div class="text-center pt-3">
+          <button type="button" id="btnEnviarEncuestaNativa" class="btn-emerald" onclick="enviarEncuestaNativa()">
+            <i class="bi bi-check-circle-fill"></i> Enviar Encuesta y Completar Cierre
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PASO 3: MONITOREO DESBLOQUEADO Y DESCARGA ZIP -->
+    <div id="cardPaso3Desbloqueado" class="aura-card" style="display:none; border-color: rgba(16, 185, 129, 0.55);">
+      <div class="text-center py-3">
+        <i class="bi bi-patch-check-fill text-success" style="font-size: 3.2rem;"></i>
+        <h3 class="fw-bold text-white mt-2 mb-1">¡Cierre de Brecha Completado!</h3>
+        <p id="textoConfirmacionPaso3" class="small mb-4" style="color: #cbd5e1; max-width: 620px; margin: 0 auto;">
+          Tu respuesta ha sido registrada y se ha enviado tu <strong>Informe de Monitoreo</strong> por correo con copia a tu Supervisor. Descarga ahora tu paquete comprimido (<strong>PDF + Grabación</strong>) para finalizar y cerrar este caso:
+        </p>
+        <div id="zonaDescargasFinal" class="d-flex flex-wrap justify-content-center gap-3">
+          <button type="button" id="btnDescargarPaqueteZip" class="btn-emerald" onclick="descargarPaqueteZipYCerrar()">
+            <i class="bi bi-file-earmark-zip-fill"></i> Descargar Informe y Audio (.ZIP)
+          </button>
+        </div>
+        <div id="estadoDescargaZip" class="small text-info mt-3"></div>
+        <div id="errorDescargaZipUI" class="inline-notice"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const URL_PORTAL_API = "https://script.google.com/macros/s/AKfycbzmOs2Ah_Mc8L2c_Pwo1eTYjXNGww3vTwNwHUZyX35GUmGgjDLjD0SELjSam_JDvHTW/exec";
+    const TOKEN_BRECHA = (function() {
+      const p = new URLSearchParams(window.location.search || "");
+      return String(p.get("brecha") || "").trim();
+    })();
+
+    let casoActual = null;
+    let videoCompletado = false;
+    let maxTiempoVisto = 0;
+    let timerSitio = null;
+    let videoPausadoManual = false;
+    let segsReproducidos = 0;
+    let urlZipGeneradoLocal = "";
+    let nombreZipGeneradoLocal = "";
+
+    function invocarApiPortalBrechas(accionPortal, datosExtra) {
+      const payload = Object.assign({
+        accionPortal: accionPortal,
+        token: TOKEN_BRECHA
+      }, datosExtra || {});
+
+      return fetch(URL_PORTAL_API, {
+        method: "POST",
+        credentials: "omit",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      })
+        .then(function(r) { return r.text(); })
+        .then(function(txt) {
+          const limpio = String(txt || "").trim();
+          if (limpio.indexOf("{") === 0) return JSON.parse(limpio);
+          throw new Error("Respuesta inválida del servidor.");
+        });
+    }
+
+    function mostrarAvisoInline(idElemento, texto) {
+      const el = document.getElementById(idElemento);
+      if (!el) return;
+      if (!texto) {
+        el.style.display = "none";
+        el.textContent = "";
+      } else {
+        el.textContent = texto;
+        el.style.display = "block";
+      }
+    }
+
+    function actualizarBadgeEstado(estado) {
+      const badge = document.getElementById("badgeEstadoCaso");
+      if (!badge) return;
+      const est = String(estado || "PENDIENTE").toUpperCase();
+      if (est === "DESCARGADO_Y_CERRADO") {
+        badge.className = "status-badge done";
+        badge.innerHTML = '<i class="bi bi-check-circle-fill"></i> Caso Cerrado y Descargado';
+      } else if (est === "COMPLETADO") {
+        badge.className = "status-badge done";
+        badge.innerHTML = '<i class="bi bi-unlock-fill"></i> Encuesta Completada';
+      } else if (est === "VIDEO_VISTO") {
+        badge.className = "status-badge";
+        badge.innerHTML = '<i class="bi bi-play-circle-fill"></i> Video Visto · Encuesta Activa';
+      } else {
+        badge.className = "status-badge";
+        badge.innerHTML = '<i class="bi bi-hourglass-split"></i> Pendiente de Cierre';
+      }
+    }
+
+    function normalizarComparacionUI(txt) {
+      return String(txt || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function esCuentaMonitorProhibidaUI(correo, nombreAsesor) {
+      const c = String(correo || "").toLowerCase().trim();
+      if (!c || c.indexOf("@") === -1) return true;
+      const nom = normalizarComparacionUI(nombreAsesor);
+      const esWilmerAsesor = (nom.indexOf("almachi") !== -1 && nom.indexOf("wilmer") !== -1);
+      if (!esWilmerAsesor && (c.indexOf("wilmer.almachi") !== -1 || c.indexOf("walmachi") !== -1 || c.indexOf("gestiontecnicacnt") !== -1)) {
+        return true;
+      }
+      return false;
+    }
+
+    function leerDatosPrecargadosDesdeUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search || "");
+        let rawD = params.get("d") || "";
+        if (!rawD) return null;
+        rawD = rawD.replace(/-/g, "+").replace(/_/g, "/");
+        while (rawD.length % 4 !== 0) rawD += "=";
+        const bin = atob(rawD);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const jsonTxt = new TextDecoder("utf-8").decode(bytes);
+        const d = JSON.parse(jsonTxt);
+        if (!d || typeof d !== "object") return null;
+        return {
+          asesor: d.a || "",
+          cedulaAsesor: d.c || "",
+          correoAsesor: d.m || "",
+          idGrabacion: d.id || "",
+          campana: d.cp || "",
+          site: d.s || "",
+          grupo: d.g || "",
+          supervisor: d.sp || "",
+          equipo: d.eq || "",
+          jefatura: d.jf || "",
+          escenario: d.es || "",
+          fechaEnvio: d.fe || ""
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function pintarFichaCorporativaAsesor(datosCaso) {
+      if (!datosCaso) return;
+      document.getElementById("contenidoCaso").style.display = "block";
+      const asignarCampo = function(idEl, val) {
+        const el = document.getElementById(idEl);
+        if (!el) return;
+        const texto = (val && String(val).trim() !== "") ? String(val).trim() : "-";
+        el.textContent = texto;
+        el.title = texto;
+      };
+
+      const nomNorm = normalizarComparacionUI(datosCaso.asesor);
+      const esWilmer = (nomNorm.indexOf("almachi") !== -1 && nomNorm.indexOf("wilmer") !== -1);
+      let cedulaLimpia = String(datosCaso.cedulaAsesor || "-").trim();
+      if (!esWilmer && cedulaLimpia.replace(/[^0-9]/g, "") === "1718483280") {
+        cedulaLimpia = "Registrada en Rol";
+      }
+
+      asignarCampo("cAsesor", datosCaso.asesor);
+      asignarCampo("cCedula", cedulaLimpia);
+      asignarCampo("cIdGrabacion", datosCaso.idGrabacion);
+      asignarCampo("cEquipo", datosCaso.equipo || "CNT");
+      asignarCampo("cJefatura", datosCaso.jefatura || "SAC");
+      asignarCampo("cCampana", datosCaso.campana);
+      asignarCampo("cSite", datosCaso.site);
+      asignarCampo("cGrupo", datosCaso.grupo || "General");
+      asignarCampo("cSupervisor", datosCaso.supervisor);
+      asignarCampo("cFechaEnvio", datosCaso.fechaEnvio || "Registrado");
+      asignarCampo("cEscenario", datosCaso.escenario);
+
+      const estMap = {
+        "PENDIENTE": "Pendiente de Cierre",
+        "VIDEO_VISTO": "Video Completado · Encuesta Activa",
+        "COMPLETADO": "Encuesta Completada · Listo para Descarga",
+        "DESCARGADO_Y_CERRADO": "Caso Cerrado y Descargado"
+      };
+      asignarCampo("cEstadoTexto", estMap[String(datosCaso.estado || "PENDIENTE").toUpperCase()] || "Pendiente de Cierre");
+
+      const filaCorreo = document.getElementById("filaCorreoAsesor");
+      const spanCorreo = document.getElementById("cCorreoAsesor");
+      if (filaCorreo && spanCorreo) {
+        if (datosCaso.correoAsesor && !esCuentaMonitorProhibidaUI(datosCaso.correoAsesor, datosCaso.asesor)) {
+          spanCorreo.textContent = String(datosCaso.correoAsesor).trim();
+          filaCorreo.style.display = "block";
+        } else {
+          spanCorreo.textContent = "";
+          filaCorreo.style.display = "none";
+        }
+      }
+    }
+
+    function reintentarCargaCaso() {
+      document.getElementById("errorCaso").style.display = "none";
+      if (!document.getElementById("contenidoCaso") || document.getElementById("contenidoCaso").style.display === "none") {
+        document.getElementById("loaderCaso").style.display = "block";
+      }
+      invocarApiPortalBrechas("portalConsultarCaso", {})
+        .then(procesarRespuestaCasoInicial)
+        .catch(function(err) {
+          document.getElementById("loaderCaso").style.display = "none";
+          document.getElementById("errorCaso").style.display = "block";
+          document.getElementById("txtErrorCaso").textContent = (err && err.message) ? err.message : "No se pudo conectar con el servidor.";
+        });
+    }
+
+    function cargarCasoAsesor() {
+      if (!TOKEN_BRECHA) {
+        document.getElementById("loaderCaso").style.display = "none";
+        document.getElementById("errorCaso").style.display = "block";
+        document.getElementById("txtErrorCaso").textContent = "Enlace de monitoreo incompleto. Abre el enlace enviado a tu correo.";
+        return;
+      }
+      const preUrl = leerDatosPrecargadosDesdeUrl();
+      if (preUrl && preUrl.asesor) {
+        document.getElementById("loaderCaso").style.display = "none";
+        pintarFichaCorporativaAsesor(preUrl);
+      }
+      reintentarCargaCaso();
+    }
+
+    function procesarRespuestaCasoInicial(res) {
+      document.getElementById("loaderCaso").style.display = "none";
+      if (!res || !res.exito || !res.caso) {
+        document.getElementById("contenidoCaso").style.display = "none";
+        document.getElementById("errorCaso").style.display = "block";
+        document.getElementById("txtErrorCaso").textContent = (res && res.mensaje) ? res.mensaje : "Token no válido.";
+        return;
+      }
+      casoActual = res.caso;
+      actualizarBadgeEstado(casoActual.estado);
+      pintarFichaCorporativaAsesor(casoActual);
+
+      if (casoActual.estado === "DESCARGADO_Y_CERRADO") {
+        mostrarPantallaFinalConBotonSalir(false);
+        return;
+      }
+      if (casoActual.estado === "COMPLETADO") {
+        mostrarDesbloqueoFinal();
+        return;
+      }
+
+      document.getElementById("cardPaso1Video").style.display = "block";
+      document.getElementById("cardPaso2Form").style.display = "block";
+      inicializarReproductorVideo(casoActual);
+
+      if (casoActual.estado === "VIDEO_VISTO") {
+        marcarVideoCompletadoUI(false);
+      }
+    }
+
+    function inicializarReproductorVideo(caso) {
+      const cont = document.getElementById("contenedorReproductor");
+      const vUrl = String(caso.videoUrl || "").trim();
+      const vPreview = String(caso.videoPreview || "").trim();
+      const duracionReal = (caso.videoDuracionSeg && caso.videoDuracionSeg > 5) ? caso.videoDuracionSeg : 58;
+
+      if (vPreview) {
+        activarReproductorPreviewDrive(cont, vPreview, duracionReal);
+      } else if (vUrl) {
+        cont.innerHTML = '<div class="video-stage"><video id="html5VideoBrecha" controls controlsList="nodownload noplaybackrate" disablePictureInPicture preload="metadata" playsinline src="' + vUrl + '"></video></div>';
+        const vid = document.getElementById("html5VideoBrecha");
+        vid.addEventListener("timeupdate", function() {
+          if (videoCompletado) return;
+          if (vid.currentTime > maxTiempoVisto + 1.5) { vid.currentTime = maxTiempoVisto; return; }
+          if (vid.currentTime > maxTiempoVisto) maxTiempoVisto = vid.currentTime;
+          if (vid.duration > 0) {
+            const pct = Math.min(100, Math.round((maxTiempoVisto / vid.duration) * 100));
+            document.getElementById("barraProgresoVideo").style.width = pct + "%";
+            document.getElementById("pillPaso1").textContent = "Progreso: " + pct + "%";
+          }
+        });
+        vid.addEventListener("seeking", function() {
+          if (!videoCompletado && vid.currentTime > maxTiempoVisto + 1) vid.currentTime = maxTiempoVisto;
+        });
+        vid.addEventListener("ended", function() { marcarVideoCompletadoUI(true); });
+        vid.addEventListener("error", function() { activarModoSitioRespaldo(cont, caso.siteUrl, duracionReal); });
+      } else {
+        activarModoSitioRespaldo(cont, caso.siteUrl, duracionReal);
+      }
+    }
+
+    function activarReproductorPreviewDrive(cont, previewUrl, totalSeg) {
+      const dur = totalSeg || 58;
+      const baseSrc = previewUrl.split("?")[0];
+      const esTactilMovil = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || window.innerWidth <= 900;
+      const estiloPointerIframe = esTactilMovil ? "auto" : "none";
+      cont.innerHTML =
+        '<div class="video-stage mb-2" style="user-select:none;">' +
+          '<iframe id="iframeVideoDrive" src="' + baseSrc + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" style="width:100%;height:100%;border:none;pointer-events:' + estiloPointerIframe + ';"></iframe>' +
+          '<div id="escudoSuperiorDrive" style="position:absolute;top:0;right:0;width:82px;height:68px;z-index:24;background:transparent;"></div>' +
+          '<div id="capaPlayInicialVideo" onclick="iniciarReproduccionBlindada(\'' + baseSrc + '\',' + dur + ')" style="position:absolute;inset:0;z-index:20;background:radial-gradient(circle,rgba(5,10,20,0.68) 0%,rgba(5,10,20,0.92) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:20px;">' +
+            '<div class="play-orb-btn"><i class="bi bi-play-fill text-white" style="font-size:2.5rem;margin-left:4px;"></i></div>' +
+            '<div class="fw-bold text-white fs-5 mb-1">Haz clic para reproducir el video obligatorio</div>' +
+            '<div class="small" style="color:#94a3b8;">Duración: ' + dur + ' segundos · La barra de adelanto está deshabilitada</div>' +
+          '</div>' +
+          '<div id="escudoBarraVideo" style="display:none;position:absolute;left:0;right:0;bottom:0;height:64px;z-index:25;background:#050a14;border-top:1px solid rgba(56,189,248,0.28);padding:0 14px;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<button type="button" id="btnPausarReanudarVideo" class="copy-chip" onclick="alternarPausaVideoDrive(\'' + baseSrc + '\')"><i class="bi bi-pause-fill me-1"></i> Pausar</button>' +
+            '<span class="small fw-bold text-info text-truncate"><i class="bi bi-shield-lock-fill me-1"></i> Adelanto bloqueado</span>' +
+            '<span id="txtTiempoRestanteVideo" class="small font-monospace text-white-50" style="white-space:nowrap;">0s / ' + dur + 's</span>' +
+          '</div>' +
+        '</div>' +
+        '<div id="estadoContadorSitio" class="small text-info fw-bold text-center">Presiona el botón Play en el centro del video para iniciar.</div>';
+    }
+
+    function iniciarReproduccionBlindada(baseSrc, totalSeg) {
+      window.videoEnReproduccion = true;
+      const capa = document.getElementById("capaPlayInicialVideo");
+      if (capa) capa.style.display = "none";
+      const escudo = document.getElementById("escudoBarraVideo");
+      if (escudo) escudo.style.display = "flex";
+      const ifr = document.getElementById("iframeVideoDrive");
+      if (ifr) ifr.src = baseSrc + "?autoplay=1&rm=minimal";
+      videoPausadoManual = false;
+      iniciarContadorRevision(totalSeg);
+    }
+
+    function alternarPausaVideoDrive(baseSrc) {
+      if (videoCompletado) return;
+      const ifr = document.getElementById("iframeVideoDrive");
+      const btn = document.getElementById("btnPausarReanudarVideo");
+      videoPausadoManual = !videoPausadoManual;
+      window.videoEnReproduccion = !videoPausadoManual;
+      if (videoPausadoManual) {
+        if (ifr) ifr.src = baseSrc;
+        if (btn) btn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Reanudar';
+      } else {
+        if (ifr) ifr.src = baseSrc + "?autoplay=1&rm=minimal";
+        if (btn) btn.innerHTML = '<i class="bi bi-pause-fill me-1"></i> Pausar';
+      }
+    }
+
+    function activarModoSitioRespaldo(cont, siteUrl, totalSeg) {
+      const dur = totalSeg || 58;
+      cont.innerHTML =
+        '<div class="p-4 text-center rounded-4" style="background:rgba(5,10,20,0.85);border:1px solid rgba(56,189,248,0.25);">' +
+        '<p class="small mb-3" style="color:#cbd5e1;">Abre el módulo oficial de refuerzo, visualiza el video completo y espera a que finalice el contador de revisión obligatoria:</p>' +
+        '<a href="' + (siteUrl || "#") + '" target="_blank" class="btn-aura mb-3" onclick="iniciarContadorRevision(' + dur + ')"><i class="bi bi-play-btn-fill"></i> Abrir Video del Módulo</a>' +
+        '<div id="estadoContadorSitio" class="small text-info fw-bold">Haz clic en el botón superior para iniciar la visualización.</div>' +
+        '</div>';
+    }
+
+    function iniciarContadorRevision(totalSeg) {
+      if (timerSitio || videoCompletado) return;
+      segsReproducidos = 0;
+      const total = totalSeg || 58;
+      timerSitio = setInterval(function() {
+        if (videoPausadoManual || document.hidden) return;
+        segsReproducidos++;
+        const pct = Math.min(100, Math.round((segsReproducidos / total) * 100));
+        document.getElementById("barraProgresoVideo").style.width = pct + "%";
+        document.getElementById("pillPaso1").textContent = "Progreso: " + pct + "%";
+        const relojEscudo = document.getElementById("txtTiempoRestanteVideo");
+        if (relojEscudo) relojEscudo.textContent = segsReproducidos + "s / " + total + "s";
+        const st = document.getElementById("estadoContadorSitio");
+        if (st) st.textContent = "Reproduciendo video obligatorio: " + pct + "% (" + segsReproducidos + "s / " + total + "s)";
+        if (segsReproducidos >= total) {
+          clearInterval(timerSitio);
+          timerSitio = null;
+          marcarVideoCompletadoUI(true);
+        }
+      }, 1000);
+    }
+
+    function marcarVideoCompletadoUI(notificarServidor) {
+      if (videoCompletado) return;
+      videoCompletado = true;
+      window.videoEnReproduccion = false;
+
+      const barra = document.getElementById("barraProgresoVideo");
+      barra.style.width = "100%";
+      barra.classList.add("done");
+
+      const p1 = document.getElementById("pillPaso1");
+      p1.className = "step-pill done";
+      p1.innerHTML = '<i class="bi bi-check-circle-fill"></i> Video Completado (100%)';
+
+      const p2 = document.getElementById("pillPaso2");
+      p2.className = "step-pill active";
+      p2.innerHTML = '<i class="bi bi-unlock-fill"></i> Habilitado';
+
+      document.getElementById("subtituloPaso2").textContent = "Tus datos corporativos ya están vinculados. Responde las preguntas de comprensión y envía para desbloquear tu monitoreo.";
+      document.getElementById("bloqueFormBloqueado").style.display = "none";
+      document.getElementById("bloqueFormActivo").style.display = "block";
+      actualizarBadgeEstado("VIDEO_VISTO");
+      renderizarEncuestaNativa();
+
+      if (notificarServidor) {
+        invocarApiPortalBrechas("portalRegistrarVideoVisto", {}).catch(function() {});
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function resolverValorPrecargadoPregunta(q) {
+      if (!casoActual || !q || !q.titulo) return "";
+      const t = normalizarComparacionUI(q.titulo);
+      let candidato = "";
+      if (t.indexOf("equipo") !== -1 || t.indexOf("proveedor") !== -1 || t.indexOf("empresa") !== -1 || t.indexOf("aliado") !== -1) {
+        candidato = casoActual.equipo || "";
+      } else if (t.indexOf("jefatura") !== -1 || t === "area" || t.indexOf("segmento") !== -1) {
+        candidato = casoActual.jefatura || "";
+      } else if (t.indexOf("site") !== -1 || t.indexOf("sede") !== -1 || t.indexOf("ciudad") !== -1) {
+        candidato = casoActual.site || "";
+      } else if (t.indexOf("campana") !== -1) {
+        candidato = casoActual.campana || "";
+      } else if (t === "grupo" || t.indexOf("grupo de trabajo") !== -1) {
+        candidato = casoActual.grupo || "";
+      } else if (t.indexOf("supervisor") !== -1 || t.indexOf("lider") !== -1) {
+        candidato = casoActual.supervisor || "";
+      } else if (t.indexOf("cedula") !== -1 || t.indexOf("identificacion") !== -1) {
+        candidato = casoActual.cedulaAsesor || "";
+      } else if (t.indexOf("id de grabacion") !== -1 || t.indexOf("id grabacion") !== -1) {
+        candidato = casoActual.idGrabacion || "";
+      } else if (t.indexOf("nombre") !== -1 && (t.indexOf("asesor") !== -1 || t.indexOf("agente") !== -1)) {
+        candidato = casoActual.asesor || "";
+      } else if ((t.indexOf("correo") !== -1 || t.indexOf("mail") !== -1) && casoActual.correoAsesor && !esCuentaMonitorProhibidaUI(casoActual.correoAsesor, casoActual.asesor)) {
+        candidato = casoActual.correoAsesor;
+      }
+      if (!candidato || candidato === "-" || candidato === "N/A") return "";
+
+      if (Array.isArray(q.opciones) && q.opciones.length > 0) {
+        const candNorm = normalizarComparacionUI(candidato);
+        for (let i = 0; i < q.opciones.length; i++) {
+          const opNorm = normalizarComparacionUI(q.opciones[i]);
+          if (opNorm === candNorm || (candNorm.length >= 3 && (opNorm.indexOf(candNorm) !== -1 || candNorm.indexOf(opNorm) !== -1))) {
+            return q.opciones[i];
+          }
+        }
+        return "";
+      }
+      return String(candidato).trim();
+    }
+
+    function renderizarEncuestaNativa() {
+      const cont = document.getElementById("contenedorEncuestaNativa");
+      const enc = (casoActual && casoActual.encuestaNativa) ? casoActual.encuestaNativa : null;
+      const pregs = (enc && Array.isArray(enc.preguntas)) ? enc.preguntas : [];
+
+      if (pregs.length === 0) {
+        cont.innerHTML =
+          '<div class="q-card">' +
+            '<div class="q-title">1. Confirma que comprendiste el procedimiento y las recomendaciones del escenario asignado:</div>' +
+            '<label class="q-opt"><input type="radio" name="q_fallback_1" value="Sí, comprendí el procedimiento y lo aplicaré en mis gestiones"> <span>Sí, comprendí el procedimiento y lo aplicaré en mis gestiones</span></label>' +
+            '<div class="q-title mt-3">2. Escribe tu compromiso de mejora para evitar esta novedad en futuras atenciones:</div>' +
+            '<textarea id="q_fallback_2" rows="3" class="form-control-aura" placeholder="Escribe tu compromiso aquí..."></textarea>' +
+          '</div>';
+        return;
+      }
+
+      let html =
+        '<div class="mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">' +
+          '<div class="fw-bold text-info">' + escapeHtml(enc.tituloForm || "") + '</div>' +
+          '<span class="preloaded-tag"><i class="bi bi-check2-all"></i> Ficha del asesor precargada automáticamente</span>' +
+        '</div>';
+
+      pregs.forEach(function(q, idx) {
+        const qId = "q_nat_" + idx;
+        const valPre = resolverValorPrecargadoPregunta(q);
+        const badgePre = valPre ? '<span class="preloaded-tag"><i class="bi bi-lightning-charge-fill"></i> Precargado</span>' : '';
+
+        html += '<div class="q-card" data-qidx="' + idx + '">';
+        html += '<div class="q-title">' + (idx + 1) + '. ' + escapeHtml(q.titulo) + ' <span class="text-danger">*</span>' + badgePre + '</div>';
+        if (q.descripcion) html += '<div class="small text-secondary mb-2">' + escapeHtml(q.descripcion) + '</div>';
+
+        if (q.tipo === "radio" && Array.isArray(q.opciones) && q.opciones.length > 0) {
+          q.opciones.forEach(function(op) {
+            const chkAttr = (valPre && valPre === op) ? ' checked' : '';
+            html += '<label class="q-opt"><input type="radio" name="' + qId + '" value="' + escapeHtml(op) + '"' + chkAttr + '> <span>' + escapeHtml(op) + '</span></label>';
+          });
+          if (q.tieneOtro) {
+            html += '<label class="q-opt"><input type="radio" name="' + qId + '" value="__OTRO__"> <span>Otro:</span> <input type="text" id="' + qId + '_otro" class="form-control-aura py-1 px-2 ms-2" placeholder="Especifica..."></label>';
+          }
+        } else if (q.tipo === "checkbox" && Array.isArray(q.opciones) && q.opciones.length > 0) {
+          q.opciones.forEach(function(op) {
+            const chkAttr = (valPre && valPre === op) ? ' checked' : '';
+            html += '<label class="q-opt"><input type="checkbox" name="' + qId + '" value="' + escapeHtml(op) + '"' + chkAttr + '> <span>' + escapeHtml(op) + '</span></label>';
+          });
+        } else if (q.tipo === "select" && Array.isArray(q.opciones) && q.opciones.length > 0) {
+          html += '<select id="' + qId + '" class="form-control-aura"><option value="">-- Selecciona una opción --</option>';
+          q.opciones.forEach(function(op) {
+            const selAttr = (valPre && valPre === op) ? ' selected' : '';
+            html += '<option value="' + escapeHtml(op) + '"' + selAttr + '>' + escapeHtml(op) + '</option>';
+          });
+          html += '</select>';
+        } else if (q.tipo === "scale") {
+          const minV = Number(q.escalaMin || 1), maxV = Number(q.escalaMax || 5);
+          html += '<div class="d-flex flex-wrap gap-2 align-items-center">';
+          for (let s = minV; s <= maxV; s++) {
+            html += '<label class="q-opt mb-0 px-3"><input type="radio" name="' + qId + '" value="' + s + '"> <span>' + s + '</span></label>';
+          }
+          html += '</div>';
+        } else if (q.tipo === "textarea") {
+          html += '<textarea id="' + qId + '" rows="3" class="form-control-aura" placeholder="Escribe tu respuesta...">' + escapeHtml(valPre) + '</textarea>';
+        } else {
+          html += '<input type="text" id="' + qId + '" class="form-control-aura" value="' + escapeHtml(valPre) + '" placeholder="Escribe tu respuesta...">';
+        }
+        html += '</div>';
+      });
+      cont.innerHTML = html;
+    }
+
+    function recolectarRespuestasEncuesta() {
+      const enc = (casoActual && casoActual.encuestaNativa) ? casoActual.encuestaNativa : null;
+      const pregs = (enc && Array.isArray(enc.preguntas)) ? enc.preguntas : [];
+      const salida = [];
+
+      if (pregs.length === 0) {
+        const r1 = document.querySelector('input[name="q_fallback_1"]:checked');
+        const r2 = document.getElementById("q_fallback_2");
+        if (!r1 || !r2 || !String(r2.value || "").trim()) return null;
+        salida.push({ pregunta: "Confirmación de comprensión", respuesta: r1.value });
+        salida.push({ pregunta: "Compromiso de mejora", respuesta: String(r2.value).trim() });
+        return salida;
+      }
+
+      for (let i = 0; i < pregs.length; i++) {
+        const q = pregs[i];
+        const qId = "q_nat_" + i;
+        let respVal = "";
+        if (q.tipo === "radio" || q.tipo === "scale") {
+          const chk = document.querySelector('input[name="' + qId + '"]:checked');
+          if (chk) {
+            if (chk.value === "__OTRO__") {
+              const txtOtro = document.getElementById(qId + "_otro");
+              respVal = txtOtro ? String(txtOtro.value || "").trim() : "";
+            } else respVal = chk.value;
+          }
+        } else if (q.tipo === "checkbox") {
+          const chks = document.querySelectorAll('input[name="' + qId + '"]:checked');
+          const arr = [];
+          chks.forEach(function(el) { arr.push(el.value); });
+          respVal = arr.join(", ");
+        } else {
+          const inp = document.getElementById(qId);
+          respVal = inp ? String(inp.value || "").trim() : "";
+        }
+        if (!respVal) return null;
+        salida.push({ pregunta: q.titulo, respuesta: respVal, entryKey: q.entryKey || "" });
+      }
+      return salida;
+    }
+
+    function enviarEncuestaNativa() {
+      mostrarAvisoInline("avisoEncuestaUI", "");
+      const respuestas = recolectarRespuestasEncuesta();
+      if (!respuestas) {
+        mostrarAvisoInline("avisoEncuestaUI", "Por favor responde todas las preguntas obligatorias marcadas con (*) antes de enviar.");
+        return;
+      }
+      const btn = document.getElementById("btnEnviarEncuestaNativa");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Registrando encuesta y enviando Informe por correo...';
+      }
+
+      const payloadEncuesta = {
+        token: TOKEN_BRECHA,
+        tituloForm: (casoActual && casoActual.encuestaNativa) ? casoActual.encuestaNativa.tituloForm : "",
+        caso: {
+          idGrabacion: casoActual.idGrabacion,
+          auditor: casoActual.auditor,
+          cedulaAsesor: casoActual.cedulaAsesor,
+          asesor: casoActual.asesor,
+          correoAsesor: casoActual.correoAsesor,
+          equipo: casoActual.equipo,
+          jefatura: casoActual.jefatura,
+          campana: casoActual.campana,
+          site: casoActual.site,
+          grupo: casoActual.grupo,
+          supervisor: casoActual.supervisor,
+          escenario: casoActual.escenario
+        },
+        respuestas: respuestas
+      };
+
+      invocarApiPortalBrechas("portalCompletarEncuesta", { payload: payloadEncuesta })
+        .then(function(res) {
+          if (res && res.exito) {
+            actualizarBadgeEstado("COMPLETADO");
+            document.getElementById("cardPaso1Video").style.display = "none";
+            document.getElementById("cardPaso2Form").style.display = "none";
+            mostrarDesbloqueoFinal(res);
+          } else {
+            mostrarAvisoInline("avisoEncuestaUI", (res && res.mensaje) ? res.mensaje : "No se pudo registrar la encuesta.");
+            if (btn) {
+              btn.disabled = false;
+              btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Enviar Encuesta y Completar Cierre';
+            }
+          }
+        })
+        .catch(function(err) {
+          mostrarAvisoInline("avisoEncuestaUI", "Error de conexión: " + ((err && err.message) ? err.message : err));
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Enviar Encuesta y Completar Cierre';
+          }
+        });
+    }
+
+    function mostrarDesbloqueoFinal(resEnvio) {
+      document.getElementById("cardPaso3Desbloqueado").style.display = "block";
+      if (resEnvio && resEnvio.correoEnviado === false && resEnvio.errorCorreo) {
+        mostrarAvisoInline("errorDescargaZipUI", "Aviso de correo: " + resEnvio.errorCorreo + ". Igual puedes descargar tu paquete .ZIP aquí abajo.");
+      }
+    }
+
+    function asegurarJsZip() {
+      if (typeof JSZip !== "undefined") return Promise.resolve(window.JSZip);
+      return new Promise(function(resolve, reject) {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+        s.onload = function() { resolve(window.JSZip); };
+        s.onerror = function() { reject(new Error("No se pudo cargar el compresor ZIP.")); };
+        document.head.appendChild(s);
+      });
+    }
+
+    function dispararDescargaBlob(urlBlob, nombreZip) {
+      const a = document.createElement("a");
+      a.href = urlBlob;
+      a.download = nombreZip;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function() { a.remove(); }, 1500);
+    }
+
+    function descargarPaqueteZipYCerrar() {
+      mostrarAvisoInline("errorDescargaZipUI", "");
+      const btn = document.getElementById("btnDescargarPaqueteZip");
+      const estadoTxt = document.getElementById("estadoDescargaZip");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Recuperando PDF y Audio (.ZIP)...';
+      }
+      if (estadoTxt) estadoTxt.textContent = "Empaquetando informe PDF y grabación de audio...";
+
+      Promise.all([
+        asegurarJsZip(),
+        invocarApiPortalBrechas("portalObtenerPaqueteArchivos", {})
+      ])
+        .then(function(resultados) {
+          const JSZipLib = resultados[0];
+          const paq = resultados[1];
+          if (!paq || !paq.exito || !Array.isArray(paq.archivos) || paq.archivos.length === 0) {
+            throw new Error((paq && paq.mensaje) ? paq.mensaje : "No se encontraron archivos disponibles para descargar.");
+          }
+
+          const zip = new JSZipLib();
+          const usados = {};
+          paq.archivos.forEach(function(arch, idx) {
+            let nom = String(arch.nombre || ("Archivo_" + (idx + 1))).trim();
+            if (usados[nom.toLowerCase()]) {
+              const p = nom.lastIndexOf(".");
+              nom = (p !== -1) ? (nom.substring(0, p) + "_" + (idx + 1) + nom.substring(p)) : (nom + "_" + (idx + 1));
+            }
+            usados[nom.toLowerCase()] = true;
+            zip.file(nom, arch.base64, { base64: true });
+          });
+
+          const nombreLimpio = String((casoActual && casoActual.asesor) ? casoActual.asesor : "ASESOR")
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "ASESOR";
+          const hoy = new Date();
+          const dd = String(hoy.getDate()).padStart(2, "0");
+          const mm = String(hoy.getMonth() + 1).padStart(2, "0");
+          const yyyy = hoy.getFullYear();
+          nombreZipGeneradoLocal = nombreLimpio + "_" + dd + "-" + mm + "-" + yyyy + ".zip";
+
+          return zip.generateAsync({ type: "blob" }).then(function(blobZip) {
+            urlZipGeneradoLocal = URL.createObjectURL(blobZip);
+            dispararDescargaBlob(urlZipGeneradoLocal, nombreZipGeneradoLocal);
+            return invocarApiPortalBrechas("portalRegistrarDescargaCierre", {});
+          });
+        })
+        .then(function() {
+          actualizarBadgeEstado("DESCARGADO_Y_CERRADO");
+          mostrarPantallaFinalConBotonSalir(true);
+        })
+        .catch(function(err) {
+          mostrarAvisoInline("errorDescargaZipUI", (err && err.message) ? err.message : String(err));
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-file-earmark-zip-fill"></i> Reintentar Descarga (.ZIP)';
+          }
+          if (estadoTxt) estadoTxt.textContent = "";
+        });
+    }
+
+    function mostrarPantallaFinalConBotonSalir(conRespaldoLocal) {
+      document.getElementById("cardPaso1Video").style.display = "none";
+      document.getElementById("cardPaso2Form").style.display = "none";
+      const card3 = document.getElementById("cardPaso3Desbloqueado");
+      card3.style.display = "block";
+
+      const botonReGuardar = (conRespaldoLocal && urlZipGeneradoLocal)
+        ? '<a href="' + urlZipGeneradoLocal + '" download="' + escapeHtml(nombreZipGeneradoLocal) + '" class="copy-chip text-decoration-none me-2"><i class="bi bi-download"></i> Guardar copia nuevamente (' + escapeHtml(nombreZipGeneradoLocal) + ')</a>'
+        : '';
+
+      card3.innerHTML =
+        '<div class="text-center py-4">' +
+          '<i class="bi bi-shield-check text-success" style="font-size: 3.4rem;"></i>' +
+          '<h3 class="fw-bold text-white mt-2 mb-2">Gestión Finalizada y Cerrada</h3>' +
+          '<p class="small mb-4" style="color: #94a3b8; max-width: 560px; margin: 0 auto;">' +
+            'Tu paquete comprimido con el Informe de Monitoreo y audio ha sido generado y el caso quedó cerrado exitosamente.' +
+          '</p>' +
+          '<div class="d-flex flex-wrap justify-content-center align-items-center gap-2">' +
+            botonReGuardar +
+            '<button type="button" class="btn-aura" onclick="cerrarVentanaPortal()"><i class="bi bi-box-arrow-right"></i> Finalizar y Salir</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function cerrarVentanaPortal() {
+      if (urlZipGeneradoLocal) {
+        try { URL.revokeObjectURL(urlZipGeneradoLocal); } catch (e) {}
+      }
+      document.body.innerHTML =
+        '<div style="position:fixed;inset:0;z-index:999999;background:#050a14;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;text-align:center;padding:24px;user-select:none;">' +
+          '<h4 style="color:#f8fafc;font-weight:800;margin:0 0 8px 0;">Sesión de Cierre de Brecha Finalizada</h4>' +
+          '<p style="color:#94a3b8;font-size:14px;margin:0;">Ya puedes cerrar esta pestaña del navegador.</p>' +
+        '</div>';
+      try { window.close(); } catch (e) {}
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+      cargarCasoAsesor();
+    });
+
+    window.addEventListener("load", function() {
+      setTimeout(function() {
+        const canvas = document.getElementById("neuralBgCanvas");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        let w = 0, h = 0, nodos = [], ultimo = 0;
+        function ajustar() {
+          w = window.innerWidth; h = window.innerHeight;
+          canvas.width = w; canvas.height = h;
+          if (nodos.length === 0) {
+            const total = w <= 900 ? 14 : 24;
+            for (let i = 0; i < total; i++) {
+              nodos.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35, r: 1.5 });
+            }
+          }
+        }
+        window.addEventListener("resize", ajustar, { passive: true });
+        ajustar();
+        function animar(ts) {
+          requestAnimationFrame(animar);
+          if (document.hidden || window.videoEnReproduccion || ts - ultimo < 50) return;
+          ultimo = ts;
+          ctx.clearRect(0, 0, w, h);
+          for (let i = 0; i < nodos.length; i++) {
+            const n = nodos[i];
+            n.x += n.vx; n.y += n.vy;
+            if (n.x < 0 || n.x > w) n.vx *= -1;
+            if (n.y < 0 || n.y > h) n.vy *= -1;
+            ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(56, 189, 248, 0.45)"; ctx.fill();
+            for (let j = i + 1; j < nodos.length; j++) {
+              const b = nodos[j];
+              const dx = b.x - n.x, dy = b.y - n.y;
+              if (dx * dx + dy * dy < 19600) {
+                ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(b.x, b.y);
+                ctx.strokeStyle = "rgba(56, 189, 248, 0.12)"; ctx.lineWidth = 0.8; ctx.stroke();
+              }
+            }
+          }
+        }
+        requestAnimationFrame(animar);
+      }, 450);
+    });
+  </script>
+</body>
+</html>
