@@ -293,6 +293,17 @@
       background: #000000;
     }
 
+    #stageWrapperBrecha:fullscreen,
+    #stageWrapperBrecha:-webkit-full-screen {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #000000;
+      padding: 12px;
+      width: 100vw;
+      height: 100vh;
+    }
+
     .video-control-bar {
       display: none;
       flex-wrap: wrap;
@@ -920,204 +931,355 @@
       }
     }
 
+    let urlBlobVideoNativo = "";
+    let promesaVideoBlob = null;
+    let autoPlayAlTerminarCarga = false;
+    let videoSilenciado = false;
+
+    function base64AUint8ArrayRapido(b64) {
+      const limpio = String(b64 || "").replace(/\s+/g, "");
+      const bin = atob(limpio);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function actualizarTextoCargaVideoUI(pct, textoExtra) {
+      const sub = document.getElementById("subtextoCapaPlayVideo");
+      const tit = document.getElementById("tituloCapaPlayVideo");
+      if (pct < 100) {
+        if (tit && autoPlayAlTerminarCarga) {
+          tit.textContent = "Preparando video HD (" + pct + "%)...";
+        }
+        if (sub) {
+          sub.textContent = textoExtra || ("Optimizando imagen sin velo oscuro: " + pct + "%");
+        }
+      } else {
+        if (tit) tit.textContent = "Toca para reproducir el video obligatorio";
+        if (sub && casoActual) {
+          const d = (casoActual.videoDuracionSeg && casoActual.videoDuracionSeg > 5) ? casoActual.videoDuracionSeg : 58;
+          sub.textContent = "Video HD listo · Duración: " + d + " segundos · Adelanto bloqueado";
+        }
+      }
+    }
+
+    function precargarVideoMp4SinVelo(caso) {
+      if (urlBlobVideoNativo) return Promise.resolve(urlBlobVideoNativo);
+      if (promesaVideoBlob) return promesaVideoBlob;
+
+      const CHUNK_BYTES = 3 * 1024 * 1024;
+      promesaVideoBlob = (async function() {
+        const primerFin = CHUNK_BYTES - 1;
+        const r0 = await invocarApiPortalBrechas("portalObtenerVideoChunk", { inicio: 0, fin: primerFin });
+        if (!r0 || !r0.exito || !r0.base64) {
+          throw new Error((r0 && r0.mensaje) ? r0.mensaje : "Chunk de video no disponible");
+        }
+
+        const totalBytes = Number(r0.totalBytes || 0);
+        const mimeType = String(r0.mimeType || caso.videoMime || "video/mp4");
+        const chunk0Bytes = base64AUint8ArrayRapido(r0.base64);
+
+        if (!totalBytes || chunk0Bytes.length >= totalBytes) {
+          actualizarTextoCargaVideoUI(100);
+          const blobUnico = new Blob([chunk0Bytes], { type: mimeType });
+          urlBlobVideoNativo = URL.createObjectURL(blobUnico);
+          return urlBlobVideoNativo;
+        }
+
+        const totalChunks = Math.ceil(totalBytes / CHUNK_BYTES);
+        const partes = new Array(totalChunks);
+        partes[0] = chunk0Bytes;
+        let recibidosBytes = chunk0Bytes.length;
+        actualizarTextoCargaVideoUI(Math.min(99, Math.round((recibidosBytes / totalBytes) * 100)));
+
+        const indicesPendientes = [];
+        for (let c = 1; c < totalChunks; c++) indicesPendientes.push(c);
+
+        let cursor = 0;
+        const CONCURRENCIA = Math.min(3, indicesPendientes.length);
+        async function workerChunk() {
+          while (cursor < indicesPendientes.length) {
+            const idxChunk = indicesPendientes[cursor++];
+            const ini = idxChunk * CHUNK_BYTES;
+            const fin = Math.min(totalBytes - 1, ini + CHUNK_BYTES - 1);
+            const rc = await invocarApiPortalBrechas("portalObtenerVideoChunk", { inicio: ini, fin: fin });
+            if (!rc || !rc.exito || !rc.base64) {
+              throw new Error((rc && rc.mensaje) ? rc.mensaje : "Error descargando segmento de video");
+            }
+            const arr = base64AUint8ArrayRapido(rc.base64);
+            partes[idxChunk] = arr;
+            recibidosBytes += arr.length;
+            actualizarTextoCargaVideoUI(Math.min(99, Math.round((recibidosBytes / totalBytes) * 100)));
+          }
+        }
+
+        const workers = [];
+        for (let w = 0; w < CONCURRENCIA; w++) workers.push(workerChunk());
+        await Promise.all(workers);
+
+        actualizarTextoCargaVideoUI(100);
+        const blobCompleto = new Blob(partes, { type: mimeType });
+        urlBlobVideoNativo = URL.createObjectURL(blobCompleto);
+        return urlBlobVideoNativo;
+      })();
+
+      return promesaVideoBlob;
+    }
+
     function inicializarReproductorVideo(caso) {
       const cont = document.getElementById("contenedorReproductor");
-      const vUrl = String(caso.videoUrl || "").trim();
-      const vPreview = String(caso.videoPreview || "").trim();
-      const duracionReal = (caso.videoDuracionSeg && caso.videoDuracionSeg > 5) ? caso.videoDuracionSeg : 58;
+      const dur = (caso.videoDuracionSeg && caso.videoDuracionSeg > 5) ? caso.videoDuracionSeg : 58;
+      modoVisorActual = "nativo_puro";
 
-      if (vPreview) {
-        activarReproductorPreviewDrive(cont, vPreview, duracionReal, vUrl, caso.siteUrl, false);
-      } else if (vUrl) {
-        activarReproductorHtml5Directo(cont, vUrl, "", caso.siteUrl, duracionReal, false);
-      } else {
-        activarModoSitioRespaldo(cont, caso.siteUrl, duracionReal);
-      }
+      // Reproductor HTML5 100% limpio SIN atributo controls y SIN iframe de Google Drive (cero velo negro, cero barra blanca superior)
+      cont.innerHTML =
+        '<div id="stageWrapperBrecha" style="background:#000000;border-radius:16px;">' +
+          '<div class="video-stage" style="user-select:none;background:#000000;">' +
+            '<video id="html5VideoBrecha" playsinline webkit-playsinline preload="auto" disablePictureInPicture style="background:#000000;filter:none;opacity:1;"></video>' +
+            '<div id="capaPlayInicialVideo" onclick="iniciarReproduccionNativaSinVelo(' + dur + ')" style="position:absolute;inset:0;z-index:25;background:radial-gradient(circle,rgba(5,10,20,0.55) 0%,rgba(5,10,20,0.88) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:16px;">' +
+              '<div class="play-orb-btn" id="iconoOrbPlayVideo"><i class="bi bi-play-fill text-white" style="font-size:2.3rem;margin-left:4px;"></i></div>' +
+              '<div id="tituloCapaPlayVideo" class="fw-bold text-white mb-1" style="font-size:1.05rem;">Toca para reproducir el video obligatorio</div>' +
+              '<div id="subtextoCapaPlayVideo" class="small" style="color:#94a3b8;">Preparando video HD · Duración: ' + dur + ' segundos</div>' +
+            '</div>' +
+          '</div>' +
+          '<div id="escudoBarraVideo" class="video-control-bar">' +
+            '<div class="d-flex flex-wrap align-items-center gap-2">' +
+              '<button type="button" id="btnPausarReanudarVideo" class="copy-chip" onclick="alternarPausaVideoNativo()"><i class="bi bi-pause-fill me-1"></i> Pausar</button>' +
+              '<button type="button" id="btnSonidoVideo" class="copy-chip" onclick="alternarSonidoVideoNativo()"><i class="bi bi-volume-up-fill me-1"></i> Audio</button>' +
+              '<button type="button" class="copy-chip" onclick="ampliarVideoNativoLimpio()" title="Ver más grande"><i class="bi bi-arrows-fullscreen me-1"></i> Ampliar</button>' +
+            '</div>' +
+            '<span class="small fw-bold text-info"><i class="bi bi-shield-lock-fill me-1"></i> Adelanto bloqueado</span>' +
+            '<span id="txtTiempoRestanteVideo" class="small font-monospace text-white-50">0s / ' + dur + 's</span>' +
+          '</div>' +
+        '</div>' +
+        '<div id="estadoContadorSitio" class="small text-info fw-bold text-center mt-2">Presiona Play en el centro del video para iniciar.</div>';
+
+      configurarEventosVideoNativoPuro(dur, caso);
+
+      precargarVideoMp4SinVelo(caso)
+        .then(function(blobUrl) {
+          const vid = document.getElementById("html5VideoBrecha");
+          if (vid && !vid.src) {
+            vid.src = blobUrl;
+            vid.load();
+          }
+          if (autoPlayAlTerminarCarga) {
+            ejecutarArranqueEfectivoVideoNativo(dur);
+          }
+        })
+        .catch(function() {
+          promesaVideoBlob = null;
+          if (caso.videoPreview) {
+            activarReproductorDriveLimpioRespaldo(cont, caso.videoPreview, dur);
+          } else {
+            activarModoSitioRespaldo(cont, caso.siteUrl, dur);
+          }
+        });
     }
 
-    function activarReproductorPreviewDrive(cont, previewUrl, totalSeg, fallbackStreamUrl, siteUrl, autoIniciar) {
-      const dur = totalSeg || 58;
-      const baseSrc = previewUrl.split("?")[0];
-      modoVisorActual = "drive";
-      const esMovil = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || window.innerWidth <= 900;
-      const estiloPointerIframe = esMovil ? "auto" : "none";
-      const btnAlterno = fallbackStreamUrl
-        ? '<button type="button" class="copy-chip" onclick="cambiarModoReproductorVideo()" title="Cambiar a reproductor directo si no ves imagen"><i class="bi bi-phone-flip me-1"></i> Modo Alterno</button>'
-        : '';
-
-      cont.innerHTML =
-        '<div class="video-stage" style="user-select:none;">' +
-          '<iframe id="iframeVideoDrive" src="' + (autoIniciar ? (baseSrc + "?autoplay=1&rm=minimal") : baseSrc) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="pointer-events:' + estiloPointerIframe + ';"></iframe>' +
-          '<div id="escudoSuperiorDrive" style="position:absolute;top:0;right:0;width:84px;height:64px;z-index:24;background:transparent;"></div>' +
-          '<div id="escudoInferiorAntiSeek" style="position:absolute;left:0;right:0;bottom:0;height:44px;z-index:23;background:transparent;"></div>' +
-          '<div id="capaPlayInicialVideo" onclick="iniciarReproduccionBlindada(\'' + baseSrc + '\',' + dur + ')" style="position:absolute;inset:0;z-index:25;background:radial-gradient(circle,rgba(5,10,20,0.68) 0%,rgba(5,10,20,0.92) 100%);display:' + (autoIniciar ? 'none' : 'flex') + ';flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:16px;">' +
-            '<div class="play-orb-btn"><i class="bi bi-play-fill text-white" style="font-size:2.3rem;margin-left:4px;"></i></div>' +
-            '<div class="fw-bold text-white mb-1" style="font-size:1.05rem;">Toca para reproducir el video obligatorio</div>' +
-            '<div class="small" style="color:#94a3b8;">Duración: ' + dur + ' segundos · Adelanto bloqueado</div>' +
-          '</div>' +
-        '</div>' +
-        '<div id="escudoBarraVideo" class="video-control-bar" style="display:' + (autoIniciar ? 'flex' : 'none') + ';">' +
-          '<div class="d-flex flex-wrap align-items-center gap-2">' +
-            '<button type="button" id="btnPausarReanudarVideo" class="copy-chip" onclick="alternarPausaVideoDrive(\'' + baseSrc + '\')"><i class="bi bi-pause-fill me-1"></i> Pausar</button>' +
-            btnAlterno +
-          '</div>' +
-          '<span class="small fw-bold text-info"><i class="bi bi-shield-lock-fill me-1"></i> Adelanto bloqueado</span>' +
-          '<span id="txtTiempoRestanteVideo" class="small font-monospace text-white-50">' + segsReproducidos + 's / ' + dur + 's</span>' +
-        '</div>' +
-        '<div id="estadoContadorSitio" class="small text-info fw-bold text-center mt-2">' +
-          (autoIniciar ? 'Si en tu celular aparece el botón Play dentro del cuadro, tócalo una vez.' : 'Presiona el botón Play en el centro del video para iniciar.') +
-        '</div>';
-
-      if (autoIniciar) {
-        actualizarEstadoFondoCanvas(true);
-        videoPausadoManual = false;
-        iniciarContadorRevision(dur);
-      }
-    }
-
-    function activarReproductorHtml5Directo(cont, streamUrl, previewUrl, siteUrl, totalSeg, autoIniciar) {
-      const dur = totalSeg || 58;
-      modoVisorActual = "html5";
-      const btnVolverDrive = previewUrl
-        ? '<button type="button" class="copy-chip" onclick="cambiarModoReproductorVideo()"><i class="bi bi-arrow-repeat me-1"></i> Visor Drive</button>'
-        : '';
-
-      cont.innerHTML =
-        '<div class="video-stage" style="user-select:none;">' +
-          '<video id="html5VideoBrecha" playsinline webkit-playsinline preload="auto" controlsList="nodownload noplaybackrate" disablePictureInPicture src="' + streamUrl + '"></video>' +
-          '<div id="capaPlayInicialVideo" onclick="iniciarVideoHtml5Directo(' + dur + ')" style="position:absolute;inset:0;z-index:25;background:radial-gradient(circle,rgba(5,10,20,0.68) 0%,rgba(5,10,20,0.92) 100%);display:' + (autoIniciar ? 'none' : 'flex') + ';flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:16px;">' +
-            '<div class="play-orb-btn"><i class="bi bi-play-fill text-white" style="font-size:2.3rem;margin-left:4px;"></i></div>' +
-            '<div class="fw-bold text-white mb-1" style="font-size:1.05rem;">Toca para reproducir el video obligatorio</div>' +
-            '<div class="small" style="color:#94a3b8;">Duración: ' + dur + ' segundos · Reproductor directo</div>' +
-          '</div>' +
-        '</div>' +
-        '<div id="escudoBarraVideo" class="video-control-bar" style="display:' + (autoIniciar ? 'flex' : 'none') + ';">' +
-          '<div class="d-flex flex-wrap align-items-center gap-2">' +
-            '<button type="button" id="btnPausarReanudarVideo" class="copy-chip" onclick="alternarPausaVideoHtml5()"><i class="bi bi-pause-fill me-1"></i> Pausar</button>' +
-            btnVolverDrive +
-          '</div>' +
-          '<span class="small fw-bold text-info"><i class="bi bi-shield-lock-fill me-1"></i> Adelanto bloqueado</span>' +
-          '<span id="txtTiempoRestanteVideo" class="small font-monospace text-white-50">' + segsReproducidos + 's / ' + dur + 's</span>' +
-        '</div>' +
-        '<div id="estadoContadorSitio" class="small text-info fw-bold text-center mt-2">Reproductor directo activo.</div>';
-
+    function configurarEventosVideoNativoPuro(durFallback, caso) {
       const vid = document.getElementById("html5VideoBrecha");
       if (!vid) return;
 
-      vid.addEventListener("loadeddata", function() {
-        if (vid.readyState >= 2 && vid.videoWidth === 0 && previewUrl) {
-          activarReproductorPreviewDrive(cont, previewUrl, dur, "", siteUrl, true);
+      vid.addEventListener("seeking", function() {
+        if (!videoCompletado && vid.currentTime > maxTiempoVisto + 1.1) {
+          vid.currentTime = maxTiempoVisto;
         }
       });
 
-      vid.addEventListener("seeking", function() {
-        if (!videoCompletado && vid.currentTime > maxTiempoVisto + 1.2) {
-          vid.currentTime = maxTiempoVisto;
+      vid.addEventListener("ratechange", function() {
+        if (!videoCompletado && vid.playbackRate > 1.05) {
+          vid.playbackRate = 1.0;
         }
       });
 
       vid.addEventListener("timeupdate", function() {
         if (videoCompletado) return;
-        if (vid.currentTime > maxTiempoVisto + 1.5) {
+        if (vid.currentTime > maxTiempoVisto + 1.4) {
           vid.currentTime = maxTiempoVisto;
           return;
         }
-        if (vid.currentTime > maxTiempoVisto) maxTiempoVisto = vid.currentTime;
+        if (vid.currentTime > maxTiempoVisto) {
+          maxTiempoVisto = vid.currentTime;
+        }
+        const totalReal = (vid.duration && isFinite(vid.duration) && vid.duration > 3)
+          ? Math.round(vid.duration)
+          : (durFallback || 58);
+        segsReproducidos = Math.min(totalReal, Math.floor(maxTiempoVisto));
+        const pct = Math.min(100, Math.round((maxTiempoVisto / totalReal) * 100));
+        const barra = document.getElementById("barraProgresoVideo");
+        if (barra) barra.style.width = pct + "%";
+        const pill1 = document.getElementById("pillPaso1");
+        if (pill1) pill1.textContent = "Progreso: " + pct + "%";
+        const reloj = document.getElementById("txtTiempoRestanteVideo");
+        if (reloj) reloj.textContent = segsReproducidos + "s / " + totalReal + "s";
+        const st = document.getElementById("estadoContadorSitio");
+        if (st) st.textContent = "Reproduciendo video obligatorio: " + pct + "% (" + segsReproducidos + "s / " + totalReal + "s)";
       });
 
       vid.addEventListener("ended", function() {
         if (timerSitio) { clearInterval(timerSitio); timerSitio = null; }
+        if (document.fullscreenElement) {
+          try { document.exitFullscreen(); } catch (eFs) {}
+        }
         marcarVideoCompletadoUI(true);
       });
-
-      vid.addEventListener("error", function() {
-        if (previewUrl) {
-          activarReproductorPreviewDrive(cont, previewUrl, dur, "", siteUrl, true);
-        } else {
-          activarModoSitioRespaldo(cont, siteUrl, dur);
-        }
-      });
-
-      if (autoIniciar) {
-        iniciarVideoHtml5Directo(dur);
-      }
     }
 
-    function cambiarModoReproductorVideo() {
-      if (!casoActual || videoCompletado) return;
-      const cont = document.getElementById("contenedorReproductor");
-      const vUrl = String(casoActual.videoUrl || "").trim();
-      const vPreview = String(casoActual.videoPreview || "").trim();
-      const dur = (casoActual.videoDuracionSeg && casoActual.videoDuracionSeg > 5) ? casoActual.videoDuracionSeg : 58;
-
-      if (modoVisorActual === "drive" && vUrl) {
-        activarReproductorHtml5Directo(cont, vUrl, vPreview, casoActual.siteUrl, dur, true);
-      } else if (vPreview) {
-        activarReproductorPreviewDrive(cont, vPreview, dur, vUrl, casoActual.siteUrl, true);
-      }
-    }
-
-    function iniciarVideoHtml5Directo(totalSeg) {
-      actualizarEstadoFondoCanvas(true);
-      const capa = document.getElementById("capaPlayInicialVideo");
-      if (capa) capa.style.display = "none";
-      const escudo = document.getElementById("escudoBarraVideo");
-      if (escudo) escudo.style.display = "flex";
+    function iniciarReproduccionNativaSinVelo(durFallback) {
       const vid = document.getElementById("html5VideoBrecha");
-      videoPausadoManual = false;
-      iniciarContadorRevision(totalSeg);
-      if (vid) {
-        if (segsReproducidos > 1 && vid.currentTime < 1) {
-          try { vid.currentTime = segsReproducidos; maxTiempoVisto = segsReproducidos; } catch (eSeek) {}
+      if (!vid) return;
+
+      actualizarEstadoFondoCanvas(true);
+
+      if (urlBlobVideoNativo) {
+        if (!vid.src) {
+          vid.src = urlBlobVideoNativo;
         }
-        const p = vid.play();
-        if (p && typeof p.catch === "function") p.catch(function() {});
+        ejecutarArranqueEfectivoVideoNativo(durFallback);
+        return;
+      }
+
+      autoPlayAlTerminarCarga = true;
+      const orb = document.getElementById("iconoOrbPlayVideo");
+      if (orb) {
+        orb.innerHTML = '<div class="spinner-border text-white" role="status" style="width:2rem;height:2rem;"></div>';
+      }
+      const tit = document.getElementById("tituloCapaPlayVideo");
+      if (tit) tit.textContent = "Cargando video en alta definición...";
+
+      try { vid.load(); } catch (eUnlock) {}
+
+      if (!promesaVideoBlob && casoActual) {
+        precargarVideoMp4SinVelo(casoActual)
+          .then(function(bUrl) {
+            vid.src = bUrl;
+            ejecutarArranqueEfectivoVideoNativo(durFallback);
+          })
+          .catch(function() {
+            if (casoActual && casoActual.videoPreview) {
+              activarReproductorDriveLimpioRespaldo(document.getElementById("contenedorReproductor"), casoActual.videoPreview, durFallback);
+            }
+          });
       }
     }
 
-    function alternarPausaVideoHtml5() {
+    function ejecutarArranqueEfectivoVideoNativo(durFallback) {
+      const vid = document.getElementById("html5VideoBrecha");
+      if (!vid) return;
+      const capa = document.getElementById("capaPlayInicialVideo");
+      const escudo = document.getElementById("escudoBarraVideo");
+
+      videoPausadoManual = false;
+      vid.muted = videoSilenciado;
+      const prom = vid.play();
+      if (prom && typeof prom.then === "function") {
+        prom.then(function() {
+          if (capa) capa.style.display = "none";
+          if (escudo) escudo.style.display = "flex";
+        }).catch(function() {
+          const orb = document.getElementById("iconoOrbPlayVideo");
+          if (orb) orb.innerHTML = '<i class="bi bi-play-fill text-white" style="font-size:2.3rem;margin-left:4px;"></i>';
+          const tit = document.getElementById("tituloCapaPlayVideo");
+          if (tit) tit.textContent = "¡Video HD listo! Toca Play para iniciar";
+          const sub = document.getElementById("subtextoCapaPlayVideo");
+          if (sub) sub.textContent = "Reproducción nítida sin velo oscuro";
+          if (capa) capa.style.display = "flex";
+        });
+      } else {
+        if (capa) capa.style.display = "none";
+        if (escudo) escudo.style.display = "flex";
+      }
+    }
+
+    function alternarPausaVideoNativo() {
       if (videoCompletado) return;
       const vid = document.getElementById("html5VideoBrecha");
       const btn = document.getElementById("btnPausarReanudarVideo");
-      videoPausadoManual = !videoPausadoManual;
-      actualizarEstadoFondoCanvas(!videoPausadoManual);
-      if (videoPausadoManual) {
-        if (vid) vid.pause();
+      if (!vid) return;
+      if (!vid.paused) {
+        videoPausadoManual = true;
+        vid.pause();
+        actualizarEstadoFondoCanvas(false);
         if (btn) btn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Reanudar';
       } else {
-        if (vid) {
-          const p = vid.play();
-          if (p && typeof p.catch === "function") p.catch(function() {});
-        }
+        videoPausadoManual = false;
+        actualizarEstadoFondoCanvas(true);
+        const p = vid.play();
+        if (p && typeof p.catch === "function") p.catch(function() {});
         if (btn) btn.innerHTML = '<i class="bi bi-pause-fill me-1"></i> Pausar';
       }
     }
 
-    function iniciarReproduccionBlindada(baseSrc, totalSeg) {
+    function alternarSonidoVideoNativo() {
+      const vid = document.getElementById("html5VideoBrecha");
+      const btn = document.getElementById("btnSonidoVideo");
+      if (!vid) return;
+      videoSilenciado = !vid.muted;
+      vid.muted = videoSilenciado;
+      if (btn) {
+        btn.innerHTML = videoSilenciado
+          ? '<i class="bi bi-volume-mute-fill text-warning me-1"></i> Silenciado'
+          : '<i class="bi bi-volume-up-fill me-1"></i> Audio';
+      }
+    }
+
+    function ampliarVideoNativoLimpio() {
+      const wrap = document.getElementById("stageWrapperBrecha");
+      const vid = document.getElementById("html5VideoBrecha");
+      if (document.fullscreenElement) {
+        try { document.exitFullscreen(); } catch (e1) {}
+        return;
+      }
+      if (wrap && wrap.requestFullscreen) {
+        wrap.requestFullscreen().catch(function() {});
+      } else if (wrap && wrap.webkitRequestFullscreen) {
+        wrap.webkitRequestFullscreen();
+      } else if (vid && vid.webkitEnterFullscreen) {
+        try { vid.webkitEnterFullscreen(); } catch (eIos) {}
+      }
+    }
+
+    function activarReproductorDriveLimpioRespaldo(cont, previewUrl, totalSeg) {
+      const dur = totalSeg || 58;
+      const baseSrc = previewUrl.split("?")[0];
+      cont.innerHTML =
+        '<div class="video-stage" style="user-select:none;">' +
+          '<iframe id="iframeVideoDrive" src="' + baseSrc + '" allow="autoplay; fullscreen; encrypted-media" style="pointer-events:none;"></iframe>' +
+          '<div id="capaPlayInicialVideo" onclick="iniciarRespaldoDriveSinToque(\'' + baseSrc + '\',' + dur + ')" style="position:absolute;inset:0;z-index:25;background:radial-gradient(circle,rgba(5,10,20,0.68) 0%,rgba(5,10,20,0.92) 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:16px;">' +
+            '<div class="play-orb-btn"><i class="bi bi-play-fill text-white" style="font-size:2.3rem;margin-left:4px;"></i></div>' +
+            '<div class="fw-bold text-white mb-1" style="font-size:1.05rem;">Toca para reproducir el video obligatorio</div>' +
+            '<div class="small" style="color:#94a3b8;">Duración: ' + dur + ' segundos · Adelanto bloqueado</div>' +
+          '</div>' +
+        '</div>' +
+        '<div id="escudoBarraVideo" class="video-control-bar" style="display:none;">' +
+          '<button type="button" id="btnPausarReanudarVideo" class="copy-chip" onclick="alternarPausaRespaldoDrive(\'' + baseSrc + '\')"><i class="bi bi-pause-fill me-1"></i> Pausar</button>' +
+          '<span class="small fw-bold text-info"><i class="bi bi-shield-lock-fill me-1"></i> Adelanto bloqueado</span>' +
+          '<span id="txtTiempoRestanteVideo" class="small font-monospace text-white-50">0s / ' + dur + 's</span>' +
+        '</div>' +
+        '<div id="estadoContadorSitio" class="small text-info fw-bold text-center mt-2">Presiona Play para iniciar.</div>';
+    }
+
+    function iniciarRespaldoDriveSinToque(baseSrc, totalSeg) {
       actualizarEstadoFondoCanvas(true);
       const capa = document.getElementById("capaPlayInicialVideo");
       if (capa) capa.style.display = "none";
       const escudo = document.getElementById("escudoBarraVideo");
       if (escudo) escudo.style.display = "flex";
       const ifr = document.getElementById("iframeVideoDrive");
-      const esMovil = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || window.innerWidth <= 900;
-      if (ifr) {
-        ifr.src = baseSrc + "?autoplay=1&rm=minimal";
-      }
-      if (esMovil) {
-        const st = document.getElementById("estadoContadorSitio");
-        if (st) st.textContent = "Reproduciendo video obligatorio (si tu navegador móvil pausa el inicio automático, toca Play en el centro del video).";
-      }
+      if (ifr) ifr.src = baseSrc + "?autoplay=1&rm=minimal";
       videoPausadoManual = false;
       iniciarContadorRevision(totalSeg);
     }
 
-    function alternarPausaVideoDrive(baseSrc) {
+    function alternarPausaRespaldoDrive(baseSrc) {
       if (videoCompletado) return;
       const ifr = document.getElementById("iframeVideoDrive");
       const btn = document.getElementById("btnPausarReanudarVideo");
       videoPausadoManual = !videoPausadoManual;
-      actualizarEstadoFondoCanvas(!videoPausadoManual);
       if (videoPausadoManual) {
         if (ifr) ifr.src = baseSrc;
         if (btn) btn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Reanudar';
@@ -1517,6 +1679,9 @@
     function cerrarVentanaPortal() {
       if (urlZipGeneradoLocal) {
         try { URL.revokeObjectURL(urlZipGeneradoLocal); } catch (e) {}
+      }
+      if (urlBlobVideoNativo) {
+        try { URL.revokeObjectURL(urlBlobVideoNativo); } catch (eV) {}
       }
       document.body.innerHTML =
         '<div style="position:fixed;inset:0;z-index:999999;background:#050a14;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif;text-align:center;padding:24px;user-select:none;">' +
