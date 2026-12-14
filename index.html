@@ -6,6 +6,7 @@
   <title>AURA OS — Control de Cierre de Brechas</title>
   <link rel="icon" href="https://i.imgur.com/5W27Nar.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -437,100 +438,41 @@
       animation: pulsePlayBtn 2.4s ease-in-out infinite;
     }
 
-    /* =====================================================================
-       RESPONSIVE COMPLETO: TABLETS (<= 900px) Y CELULARES (<= 576px)
-       ===================================================================== */
     @media (max-width: 900px) {
-      html, body {
-        background-attachment: scroll;
-      }
-      .portal-shell {
-        padding: 14px 12px 36px 12px;
-      }
-      .aura-card {
-        padding: 18px 16px;
-        border-radius: 16px;
-        margin-bottom: 16px;
-      }
-      .meta-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-      .meta-value {
-        white-space: normal;
-        word-break: break-word;
-      }
-      /* En pantallas móviles evita el bug de SurfaceView negro en Android WebView / Chrome */
-      .video-stage {
-        border-radius: 10px;
-        overflow: visible;
-      }
+      html, body { background-attachment: scroll; }
+      .portal-shell { padding: 14px 12px 36px 12px; }
+      .aura-card { padding: 18px 16px; border-radius: 16px; margin-bottom: 16px; }
+      .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .meta-value { white-space: normal; word-break: break-word; }
+      .video-stage { border-radius: 10px; overflow: visible; }
     }
 
     @media (max-width: 576px) {
-      .portal-shell {
-        padding: 10px 8px 30px 8px;
-      }
-      .aura-card {
-        padding: 15px 12px;
-        border-radius: 14px;
-        margin-bottom: 14px;
-      }
-      .aura-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 10px;
-        padding-bottom: 14px;
-      }
+      .portal-shell { padding: 10px 8px 30px 8px; }
+      .aura-card { padding: 15px 12px; border-radius: 14px; margin-bottom: 14px; }
+      .aura-header { flex-direction: column; align-items: flex-start; gap: 10px; padding-bottom: 14px; }
       .brand-title { font-size: 1.25rem; }
       .brand-sub { font-size: 0.78rem; }
       .status-badge { font-size: 0.76rem; padding: 6px 12px; }
-      .corp-id-banner {
-        padding: 10px 10px;
-        height: 98px;
-      }
-      .corp-pill {
-        font-size: 0.65rem;
-        padding: 4px 9px;
-      }
-      .corp-identity-body {
-        margin-top: -48px;
-        padding: 0 12px 16px 12px;
-      }
-      .corp-avatar-wrap, .corp-avatar-circle {
-        width: 74px;
-        height: 74px;
-        font-size: 2rem;
-      }
+      .corp-id-banner { padding: 10px 10px; height: 98px; }
+      .corp-pill { font-size: 0.65rem; padding: 4px 9px; }
+      .corp-identity-body { margin-top: -48px; padding: 0 12px 16px 12px; }
+      .corp-avatar-wrap, .corp-avatar-circle { width: 74px; height: 74px; font-size: 2rem; }
       .corp-name { font-size: 1.08rem; }
       .corp-role-ci { font-size: 0.8rem; }
-      .meta-grid {
-        grid-template-columns: 1fr;
-        gap: 8px;
-      }
+      .meta-grid { grid-template-columns: 1fr; gap: 8px; }
       .meta-box { padding: 10px 12px; }
       .meta-value { font-size: 0.88rem; }
-      .step-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-      }
+      .step-header { flex-direction: column; align-items: flex-start; gap: 8px; }
       .step-title { font-size: 1.02rem; }
       .step-sub { font-size: 0.78rem; }
       .play-orb-btn { width: 60px; height: 60px; margin-bottom: 8px; }
-      .video-control-bar {
-        padding: 10px 12px;
-        gap: 8px;
-      }
+      .video-control-bar { padding: 10px 12px; gap: 8px; }
       .q-card { padding: 14px 12px; }
       .q-title { font-size: 0.9rem; }
       .q-opt { padding: 10px 11px; font-size: 0.88rem; }
       .preloaded-tag { margin-left: 0; margin-top: 4px; }
-      .btn-aura, .btn-emerald {
-        width: 100%;
-        padding: 12px 18px;
-        font-size: 0.9rem;
-      }
+      .btn-aura, .btn-emerald { width: 100%; padding: 12px 18px; font-size: 0.9rem; }
     }
   </style>
 </head>
@@ -561,6 +503,8 @@
         <p id="txtErrorCaso" class="small text-secondary mb-3">Enlace de monitoreo incompleto. Abre el enlace enviado a tu correo.</p>
         <button type="button" class="btn-aura" onclick="reintentarCargaCaso()"><i class="bi bi-arrow-clockwise"></i> Reintentar Carga</button>
       </div>
+
+      <div id="oauth247Box" class="text-center py-4" style="display:none;"></div>
 
       <div id="contenidoCaso" style="display:none;">
         <div class="corp-id-card">
@@ -639,7 +583,7 @@
         </div>
         <span id="pillPaso1" class="step-pill active">Progreso: 0%</span>
       </div>
-      <div class="progress-track">
+      <div id="barraTrackVideo" class="progress-track">
         <div id="barraProgresoVideo" class="progress-fill"></div>
       </div>
       <div id="contenedorReproductor"></div>
@@ -693,10 +637,8 @@
 
   <script>
     const URL_PORTAL_API = "https://script.google.com/macros/s/AKfycbzmOs2Ah_Mc8L2c_Pwo1eTYjXNGww3vTwNwHUZyX35GUmGgjDLjD0SELjSam_JDvHTW/exec";
-    const TOKEN_BRECHA = (function() {
-      const p = new URLSearchParams(window.location.search || "");
-      return String(p.get("brecha") || "").trim();
-    })();
+    const PARAMS_URL_GLOBAL = new URLSearchParams(window.location.search || "");
+    const TOKEN_BRECHA = String(PARAMS_URL_GLOBAL.get("brecha") || "").trim();
 
     let casoActual = null;
     let videoCompletado = false;
@@ -735,6 +677,101 @@
           if (limpio.indexOf("{") === 0) return JSON.parse(limpio);
           throw new Error("Respuesta inválida del servidor.");
         });
+    }
+
+    // =========================================================================
+    // RECEPTOR OAUTH 2.0 PERMANENTE 24/7 PARA MONITOREADORES (@cnt.gob.ec)
+    // =========================================================================
+    async function procesarRetornoOAuth247(code, state) {
+      const loader = document.getElementById("loaderCaso");
+      const errBox = document.getElementById("errorCaso");
+      const oauthBox = document.getElementById("oauth247Box");
+      const badge = document.getElementById("badgeEstadoCaso");
+
+      if (loader) loader.style.display = "none";
+      if (errBox) errBox.style.display = "none";
+      if (badge) {
+        badge.className = "status-badge";
+        badge.innerHTML = '<i class="bi bi-shield-lock-fill"></i> Vinculando Envío 24/7...';
+      }
+      if (oauthBox) {
+        oauthBox.style.display = "block";
+        oauthBox.innerHTML =
+          '<div class="spinner-border text-info mb-3" role="status" style="width: 2.8rem; height: 2.8rem;"></div>' +
+          '<h4 class="fw-bold text-white mb-2">Activando Llave Permanente 24/7...</h4>' +
+          '<p class="small text-secondary mb-0">Guardando autorización segura en AURA OS. Espera unos segundos...</p>';
+      }
+
+      try {
+        const resp = await fetch(URL_PORTAL_API, {
+          method: "POST",
+          credentials: "omit",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            accionPortal: "portalGuardarCodigoOAuth247",
+            code: code,
+            state: state
+          })
+        });
+        const txt = String(await resp.text() || "").trim();
+        const res = txt.indexOf("{") === 0 ? JSON.parse(txt) : { exito: false, mensaje: "Respuesta no válida del servidor. Verifica haber publicado Nueva versión en ENCUESTA PORTAL CALIDAD." };
+
+        try { window.history.replaceState({}, document.title, window.location.pathname); } catch (eH) {}
+
+        if (res && res.exito) {
+          if (badge) {
+            badge.className = "status-badge done";
+            badge.innerHTML = '<i class="bi bi-check-circle-fill"></i> Envío 24/7 Activo';
+          }
+          const extraMsg = (res.rescatados && res.rescatados > 0)
+            ? ('<div class="mt-2 small fw-bold" style="color:#34d399;">¡Se despacharon automáticamente ' + res.rescatados + ' informe(s) que estaban pendientes en cola!</div>')
+            : '';
+
+          if (oauthBox) {
+            oauthBox.innerHTML =
+              '<i class="bi bi-patch-check-fill text-success" style="font-size: 3.4rem;"></i>' +
+              '<h4 class="fw-bold text-white mt-2 mb-2">¡Envío Permanente 24/7 Activado!</h4>' +
+              '<p class="small mb-1" style="color:#cbd5e1;">Cuenta corporativa vinculada: <strong class="text-info">' + escapeHtml(res.correo || "") + '</strong></p>' +
+              extraMsg +
+              '<p class="small text-secondary mt-3 mb-3">A partir de ahora tus segundos correos saldrán solos las 24 horas aunque tu PC esté apagada.</p>' +
+              '<button type="button" class="btn-emerald" onclick="window.close()"><i class="bi bi-check2-circle"></i> Listo, Cerrar Ventana</button>';
+          }
+
+          if (window.opener && !window.opener.closed) {
+            try {
+              window.opener.postMessage({
+                tipo: "AURA_OAUTH247_OK",
+                correo: res.correo || "",
+                rescatados: res.rescatados || 0
+              }, "*");
+            } catch (eOp) {}
+          }
+          setTimeout(function() {
+            try { window.close(); } catch (eC) {}
+          }, 2400);
+        } else {
+          if (badge) {
+            badge.className = "status-badge";
+            badge.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i> Atención';
+          }
+          if (oauthBox) {
+            oauthBox.innerHTML =
+              '<i class="bi bi-x-octagon-fill text-danger" style="font-size: 3rem;"></i>' +
+              '<h5 class="fw-bold text-white mt-3 mb-2">No se completó la vinculación</h5>' +
+              '<p class="small mb-3" style="color:#cbd5e1;max-width:520px;margin:0 auto;">' + escapeHtml((res && res.mensaje) ? res.mensaje : "Error desconocido al guardar la llave.") + '</p>' +
+              '<button type="button" class="btn-aura" onclick="window.close()"><i class="bi bi-x-circle"></i> Cerrar e intentar de nuevo</button>';
+          }
+        }
+      } catch (err) {
+        if (oauthBox) {
+          oauthBox.innerHTML =
+            '<i class="bi bi-wifi-off text-danger" style="font-size: 3rem;"></i>' +
+            '<h5 class="fw-bold text-white mt-3 mb-2">Error de conexión</h5>' +
+            '<p class="small text-secondary mb-3">' + escapeHtml(err && err.message ? err.message : String(err)) + '</p>' +
+            '<button type="button" class="btn-aura" onclick="window.close()">Cerrar Ventana</button>';
+        }
+      }
     }
 
     function mostrarAvisoInline(idElemento, texto) {
@@ -791,8 +828,7 @@
 
     function leerDatosPrecargadosDesdeUrl() {
       try {
-        const params = new URLSearchParams(window.location.search || "");
-        let rawD = params.get("d") || "";
+        let rawD = PARAMS_URL_GLOBAL.get("d") || "";
         if (!rawD) return null;
         rawD = rawD.replace(/-/g, "+").replace(/_/g, "/");
         while (rawD.length % 4 !== 0) rawD += "=";
@@ -887,6 +923,25 @@
     }
 
     function cargarCasoAsesor() {
+      // 1. Interceptar retorno de autorización Google OAuth 2.0 (Envío Permanente 24/7)
+      const oauthState = String(PARAMS_URL_GLOBAL.get("state") || "").trim();
+      const oauthCode = String(PARAMS_URL_GLOBAL.get("code") || "").trim();
+      const oauthErr = String(PARAMS_URL_GLOBAL.get("error") || "").trim();
+
+      if (oauthState.indexOf("AURA247|") === 0) {
+        if (oauthErr) {
+          document.getElementById("loaderCaso").style.display = "none";
+          document.getElementById("errorCaso").style.display = "block";
+          document.getElementById("txtErrorCaso").textContent = "Autorización cancelada (" + oauthErr + "). Cierra esta ventana y vuelve a pulsar Activar Envío 24/7.";
+          return;
+        }
+        if (oauthCode) {
+          procesarRetornoOAuth247(oauthCode, oauthState);
+          return;
+        }
+      }
+
+      // 2. Flujo normal del asesor (?brecha=BR_...)
       if (!TOKEN_BRECHA) {
         document.getElementById("loaderCaso").style.display = "none";
         document.getElementById("errorCaso").style.display = "block";
@@ -1034,7 +1089,6 @@
       const dur = (caso.videoDuracionSeg && caso.videoDuracionSeg > 5) ? caso.videoDuracionSeg : 58;
       modoVisorActual = "nativo_puro";
 
-      // Reproductor HTML5 100% limpio SIN atributo controls y SIN iframe de Google Drive (cero velo negro, cero barra blanca superior)
       cont.innerHTML =
         '<div id="stageWrapperBrecha" style="background:#000000;border-radius:16px;">' +
           '<div class="video-stage" style="user-select:none;background:#000000;">' +
